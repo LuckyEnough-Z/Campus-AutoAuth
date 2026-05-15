@@ -51,9 +51,11 @@ npm run tauri:build:debug
 npm run tauri:build
 # 产物：src-tauri/target/release/bundle/nsis/*.exe
 
-# 便携 exe（直接拿编译出的 release 二进制）
-# 等价于 cargo build --release，不打包
-cd src-tauri && cargo build --release
+# 便携 exe（单文件，不打安装包）
+# 内部走 `tauri build --no-bundle`：先 vite build 把 dist/ 嵌入 binary，
+# 同时启用 tauri 的 custom-protocol，webview 从 tauri:// 加载本地资源
+# （不能直接用 `cargo build --release` —— 它跳过这一步，结果 exe 会去连 localhost:1420）
+npm run tauri:build:portable
 # 产物：src-tauri/target/x86_64-pc-windows-msvc/release/campus-autoauth.exe
 ```
 
@@ -117,7 +119,6 @@ CI / Codex 沙箱每次新建环境，`target/` 都是空的，所以每次都�
 - 仅支持重大校园网 eportal 协议；其他学校 eportal 通常只要改 `auth/protocol.rs` 里的 URL 和 isp 字段映射即可。
 - 密码以明文存储于 `config.json`，未走 Windows 凭据管理器（`keyring` crate 已声明但未实际使用）。生产部署建议结合 BitLocker 等磁盘加密。
 - 托盘启动时偶现 2~3 个图标，鼠标 hover 后消失 —— **这是 Windows 通知区域缓存问题**（explorer.exe 的 ListView 没主动刷新），所有 GUI 框架都有，dev 模式频繁重启时明显，release 版本几乎不可见。
-- `tauri:build:portable` npm 脚本里的 `--target portable` 不是有效 Tauri 参数；如需便携 exe 直接用上文 `cargo build --release` 的方式。
 
 ## 致谢
 

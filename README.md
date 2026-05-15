@@ -63,6 +63,8 @@ npm run tauri:build
 # Output: src-tauri/target/release/bundle/nsis/*.exe
 
 # Portable EXE (single binary, no installer)
+# Internally uses `tauri build --no-bundle` so the dist/ frontend gets embedded
+# and the webview loads via the tauri:// custom-protocol instead of localhost.
 npm run tauri:build:portable
 # Output: src-tauri/target/x86_64-pc-windows-msvc/release/campus-autoauth.exe
 ```

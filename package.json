@@ -11,7 +11,7 @@
     "tauri:dev": "node scripts/tauri-runner.cjs dev",
     "tauri:build": "node scripts/tauri-runner.cjs build",
     "tauri:build:debug": "node scripts/tauri-runner.cjs build --debug",
-    "tauri:build:portable": "cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "tauri:build:portable": "node scripts/tauri-runner.cjs build --no-bundle",
     "build:dev": "node scripts/build.js dev",
     "build:debug": "node scripts/build.js debug",
     "build:release": "node scripts/build.js release",
