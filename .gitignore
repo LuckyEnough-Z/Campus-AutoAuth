@@ -1,0 +1,41 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+tauri-dev.log
+
+# Dependencies
+node_modules
+
+# Frontend build output
+dist
+dist-ssr
+*.local
+
+# Tauri / Rust build output
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Tauri auto-downloaded toolchain
+src-tauri/target/wix314/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Project-local notes / scratch / AI tool dirs
+.claude/
+debug_log/
+BUILD_STATUS.md
+PRD.md

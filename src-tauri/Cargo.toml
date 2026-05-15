@@ -1,0 +1,54 @@
+[package]
+name = "campus-autoauth"
+version = "0.1.0"
+description = "CQU网络自动认证"
+authors = ["JiYongZhang"]
+license = "MIT"
+repository = ""
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Tauri核心
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-log = "2"
+tauri-plugin-shell = "2"
+
+# 序列化
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# HTTP请求
+reqwest = { version = "0.12", features = ["json"] }
+
+# 异步运行时
+tokio = { version = "1", features = ["full"] }
+
+# 编码处理（GB2312）
+encoding_rs = "0.8"
+
+# 正则表达式（JSONP解析）
+regex = "1"
+
+# URL编码
+urlencoding = "2"
+
+# 获取本机IP
+local-ip-address = "0.6"
+
+# 系统凭据存储（密码加密）
+keyring = "3"
+
+# 错误处理
+thiserror = "2"
+
+# 日志
+log = "0.4"
+env_logger = "0.11"
