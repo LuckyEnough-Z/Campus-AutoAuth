@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { LogicalSize } from '@tauri-apps/api/dpi';
+import type { UnlistenFn } from '@tauri-apps/api/event';
 import StatusPanel from '../components/StatusPanel.vue';
 import LoginForm from '../components/LoginForm.vue';
 import LogPanel from '../components/LogPanel.vue';
@@ -12,7 +13,7 @@ const showSettings = ref(false);
 const showAbout = ref(false);
 const appWindow = getCurrentWindow();
 
-// 布局参数
+// 布局参数（全部为 logical px，与 tauri.conf.json 的窗口配置同坐标系）
 const LEFT_MIN = 260;
 const LEFT_MAX = 480;
 const LEFT_DEFAULT = 300;
@@ -21,11 +22,24 @@ const LOG_MIN_VISIBLE = 220; // 日志区低于此宽度自动收起
 const LOG_RESTORE = 420; // 程序拉大窗口时给日志预留宽度
 
 const leftPanelWidth = ref(LEFT_DEFAULT);
-const windowWidth = ref(window.innerWidth);
+
+// 关键：窗口尺寸统一走 Tauri 的 logical 坐标系，不用 window.innerWidth。
+// window.innerWidth 是 CSS px，不同 DPI 缩放下与 Tauri LogicalSize 的基准
+// 可能不一致，导致 minSize 兜底判断失效——这正是"换台缩放不同的电脑
+// 能把窗口缩得更小"的根因。
+let scale = 1;
+let winLogicalH = 560;
+const winLogicalW = ref(LEFT_DEFAULT + SPLITTER + LOG_RESTORE);
+
+async function readWinSize() {
+  const sz = await appWindow.innerSize(); // PhysicalSize
+  winLogicalW.value = Math.round(sz.width / scale);
+  winLogicalH = Math.round(sz.height / scale);
+}
 
 // 日志板可见性完全由窗口宽度决定，切换按钮只调整窗口大小
 const showLogPanel = computed(
-  () => windowWidth.value - leftPanelWidth.value - SPLITTER >= LOG_MIN_VISIBLE
+  () => winLogicalW.value - leftPanelWidth.value - SPLITTER >= LOG_MIN_VISIBLE
 );
 
 let resizing = false; // 防止 setSize → resize event → 再次 setSize 的循环
@@ -33,11 +47,8 @@ let resizing = false; // 防止 setSize → resize event → 再次 setSize 的�
 async function setWindowWidth(width: number) {
   try {
     resizing = true;
-    const inner = await appWindow.innerSize();
-    const sf = await appWindow.scaleFactor();
-    const curH = inner.height / sf;
-    await appWindow.setSize(new LogicalSize(width, curH));
-    windowWidth.value = width;
+    await appWindow.setSize(new LogicalSize(width, winLogicalH));
+    winLogicalW.value = width;
   } catch (e) {
     console.error('setSize failed:', e);
   } finally {
@@ -62,10 +73,9 @@ async function syncMinWidth() {
     const target = showLogPanel.value
       ? leftPanelWidth.value + SPLITTER + LOG_MIN_VISIBLE
       : leftPanelWidth.value;
-    console.log('[syncMinWidth]', { showLogPanel: showLogPanel.value, target });
     await appWindow.setMinSize(new LogicalSize(target, 380));
   } catch (e) {
-    console.error('[syncMinWidth] setMinSize failed:', e);
+    console.error('setMinSize failed:', e);
   }
 }
 
@@ -82,7 +92,7 @@ function schedulePendingFit(target: number, delay: number) {
   pendingFitTimer = setTimeout(() => {
     pendingFitTimer = null;
     if (resizing) return;
-    if (Math.abs(window.innerWidth - target) > 1) {
+    if (Math.abs(winLogicalW.value - target) > 1) {
       setWindowWidth(target);
     }
   }, delay);
@@ -128,7 +138,7 @@ function persistWindowSize() {
     try {
       localStorage.setItem(
         SIZE_KEY,
-        JSON.stringify({ w: window.innerWidth, h: window.innerHeight })
+        JSON.stringify({ w: winLogicalW.value, h: winLogicalH })
       );
     } catch {
       /* ignore */
@@ -144,19 +154,16 @@ watch(leftPanelWidth, (w) => {
   }
 });
 
-function onResize() {
-  if (resizing) return;
-  windowWidth.value = window.innerWidth;
-  persistWindowSize();
-
+// 窗口尺寸变化后的兜底纠正（基于 logical 宽度，DPI 无关）
+function handleFit() {
   const minTarget = showLogPanel.value
     ? leftPanelWidth.value + SPLITTER + LOG_MIN_VISIBLE
     : leftPanelWidth.value;
 
-  if (windowWidth.value < minTarget - 0.5) {
-    // OS minSize 没顶住（无边框窗口 14px 偏差），JS 软兜底，拖动停止后拉回
+  if (winLogicalW.value < minTarget - 0.5) {
+    // OS minSize 没顶住（无边框窗口约 14px 偏差），JS 软兜底，拖动停止后拉回
     schedulePendingFit(minTarget, 80);
-  } else if (!showLogPanel.value && windowWidth.value > leftPanelWidth.value + 2) {
+  } else if (!showLogPanel.value && winLogicalW.value > leftPanelWidth.value + 2) {
     // 日志收起但窗口右边还残留黑框，弹缩到左侧宽
     schedulePendingFit(leftPanelWidth.value, 180);
   } else if (pendingFitTimer) {
@@ -171,7 +178,7 @@ async function restorePersistedLayout() {
   if (!isNaN(savedLeft) && savedLeft >= LEFT_MIN && savedLeft <= LEFT_MAX) {
     leftPanelWidth.value = savedLeft;
   }
-  // 2. 窗口尺寸
+  // 2. 窗口尺寸（持久化的是 logical px）
   const raw = localStorage.getItem(SIZE_KEY);
   if (!raw) return;
   try {
@@ -179,7 +186,8 @@ async function restorePersistedLayout() {
     if (typeof w === 'number' && typeof h === 'number' && w >= 280 && h >= 380) {
       resizing = true;
       await appWindow.setSize(new LogicalSize(w, h));
-      windowWidth.value = w;
+      winLogicalW.value = w;
+      winLogicalH = h;
       setTimeout(() => {
         resizing = false;
       }, 50);
@@ -189,13 +197,38 @@ async function restorePersistedLayout() {
   }
 }
 
+let unResized: UnlistenFn | null = null;
+let unScaleChanged: UnlistenFn | null = null;
+
 onMounted(async () => {
+  scale = await appWindow.scaleFactor();
   await restorePersistedLayout();
+  await readWinSize();
   // 恢复 layout 后再同步一次 minSize，确保 capability 改动生效后即时应用
   await syncMinWidth();
-  window.addEventListener('resize', onResize);
+
+  // Tauri 原生 resize 事件：payload 是物理像素，统一换算成 logical
+  unResized = await appWindow.onResized(({ payload }) => {
+    if (resizing) return;
+    winLogicalW.value = Math.round(payload.width / scale);
+    winLogicalH = Math.round(payload.height / scale);
+    persistWindowSize();
+    handleFit();
+  });
+
+  // 跨显示器 / 系统缩放变化：刷新 scale 并按新 DPI 重算
+  unScaleChanged = await appWindow.onScaleChanged(({ payload }) => {
+    scale = payload.scaleFactor;
+    winLogicalW.value = Math.round(payload.size.width / scale);
+    winLogicalH = Math.round(payload.size.height / scale);
+    syncMinWidth();
+  });
 });
-onUnmounted(() => window.removeEventListener('resize', onResize));
+
+onUnmounted(() => {
+  unResized?.();
+  unScaleChanged?.();
+});
 
 async function minimizeWindow() {
   try {

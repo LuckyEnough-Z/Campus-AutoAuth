@@ -24,7 +24,11 @@ pub async fn load_credential(account: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn load_settings(app: AppHandle) -> Result<AppConfig, String> {
-    config::load_config(&app)
+    let mut cfg = config::load_config(&app)?;
+    // 用注册表实际状态校准 auto_start —— 用户可能在系统层手动改过自启动项，
+    // 以注册表为准，避免设置面板显示与实际不一致
+    cfg.auto_start = crate::autostart::is_autostart_enabled();
+    Ok(cfg)
 }
 
 /// 仅更新设置面板的 4 个字段，保留账号/密码/运营商

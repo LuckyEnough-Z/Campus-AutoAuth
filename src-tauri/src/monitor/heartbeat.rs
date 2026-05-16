@@ -21,8 +21,9 @@ impl HeartbeatMonitor {
         let app = self.app.clone();
         let state = self.state.clone();
 
-        // 标记监控已启动
+        // 标记监控已启动，并领取本次启动的代次
         state.set_monitoring(true);
+        let my_gen = state.next_generation();
 
         // 发送日志
         let _ = app.emit(
@@ -48,8 +49,8 @@ impl HeartbeatMonitor {
             let mut last_internet_ok: Option<bool> = None;
 
             loop {
-                // 检查是否应该停止
-                if !state.is_monitoring() {
+                // 检查是否应该停止：被显式停止，或已被新一代监控取代
+                if !state.is_monitoring() || state.generation() != my_gen {
                     break;
                 }
 
@@ -120,7 +121,7 @@ impl HeartbeatMonitor {
                                 );
                                 // 跳过自动登录但保留监控
                                 for _ in 0..interval.as_secs() {
-                                    if !state.is_monitoring() {
+                                    if !state.is_monitoring() || state.generation() != my_gen {
                                         break;
                                     }
                                     sleep(Duration::from_secs(1)).await;
@@ -193,24 +194,24 @@ impl HeartbeatMonitor {
 
                 // 等待下一次检测：拆成 1 秒粒度，使停止信号最多延迟 1 秒生效
                 for _ in 0..interval.as_secs() {
-                    if !state.is_monitoring() {
+                    if !state.is_monitoring() || state.generation() != my_gen {
                         break;
                     }
                     sleep(Duration::from_secs(1)).await;
                 }
             }
 
-            let _ = app.emit(
-                "log-message",
-                serde_json::json!({
-                    "level": "INFO",
-                    "message": "心跳监控已停止"
-                }),
-            );
+            // 仅当退出原因是"被显式停止"（而非被新一代取代）才报停止，
+            // 否则新旧两代会各报一次"已停止/已启动"造成日志噪音
+            if state.generation() == my_gen {
+                let _ = app.emit(
+                    "log-message",
+                    serde_json::json!({
+                        "level": "INFO",
+                        "message": "心跳监控已停止"
+                    }),
+                );
+            }
         });
-    }
-
-    pub fn stop(&self) {
-        self.state.set_monitoring(false);
     }
 }
