@@ -1,4 +1,5 @@
 # CQU Net AutoAuth
+# 重庆大学校园网自动认证
 
 > A lightweight Tauri 2 + Vue 3 + Rust desktop client that keeps you logged into the **Chongqing University campus network** (`login.cqu.edu.cn` / eportal protocol). System-tray resident, heartbeat monitoring, auto-reconnect on dropouts, optional autostart with Windows.
 
